@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Polling dApp</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background-color: #f4f4f4; color: #333; max-width: 600px; margin: 10px auto; padding: 15px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: #4a4a4a; font-size: 1.5em; }
+        button { background-color: #007bff; color: white; border: none; padding: 12px 15px; border-radius: 8px; cursor: pointer; font-size: 16px; margin-top: 10px; width: 100%; box-sizing: border-box; font-weight: 600; }
+        button:hover { background-color: #0056b3; }
+        button:disabled { background-color: #c0c0c0; cursor: not-allowed; }
+        #walletInfo { text-align: center; margin-bottom: 20px; font-weight: bold; }
+        #account { word-wrap: break-word; font-size: 0.8em; }
+        #proposals { margin-top: 20px; }
+        .proposal { background-color: #fff; border: 1px solid #ddd; padding: 15px; margin-bottom: 10px; border-radius: 8px; }
+        .proposal-name { font-size: 18px; margin-bottom: 10px; font-weight: 500; }
+        .vote-count { font-weight: bold; color: #007bff; }
+        #status { text-align: center; margin-top: 15px; font-weight: bold; word-wrap: break-word; color: #555; }
+        #adminSection { display: none; background: #fff8e1; padding: 15px; border-radius: 8px; margin-top: 20px; border: 1px solid #ffecb3; }
+        #adminSection h3 { margin-top: 0; }
+        #adminSection input { width: 100%; padding: 10px; box-sizing: border-box; margin-bottom: 10px; border-radius: 5px; border: 1px solid #ccc; }
+    </style>
+</head>
+<body>
+    <h1>Blockchain Polling System</h1>
+    <div id="walletInfo">
+        <button id="connectButton">Connect Wallet</button>
+        <p id="account" style="display: none;"></p>
+    </div>
+    <div id="proposals">
+        </div>
+    <p id="status"></p>
+    <div id="adminSection">
+        <h3>Admin Panel</h3>
+        <input type="text" id="proposalName" placeholder="Enter new proposal name">
+        <button id="addProposalButton">Add Proposal</button>
+    </div>
+    <script src="https://cdn.ethers.io/lib/ethers-5.6.umd.min.js" type="application/javascript"></script>
+    <script>
+        // --- START CONFIGURATION ---
+        const contractAddress = "00xC10cA32Ea15c6869a5e82Ce30207c2e1Af53655c"; 
+        const contractABI = [
+	{
+		"inputs": [
+			{
+				"internalType": "string",
+				"name": "_name",
+				"type": "string"
+			}
+		],
+		"name": "addProposal",
+		"outputs": [],
+		"stateMutability": "nonpayable",
+		"type": "function"
+	},
+	{
+		"inputs": [],
+		"stateMutability": "nonpayable",
+		"type": "constructor"
+	},
+	{
+		"inputs": [
+			{
+				"internalType": "uint256",
+				"name": "_proposalIndex",
+				"type": "uint256"
+			}
+		],
+		"name": "vote",
+		"outputs": [],
+		"stateMutability": "nonpayable",
+		"type": "function"
+	},
+	{
+		"anonymous": false,
+		"inputs": [
+			{
+				"indexed": true,
+				"internalType": "address",
+				"name": "voter",
+				"type": "address"
+			},
+			{
+				"indexed": false,
+				"internalType": "uint256",
+				"name": "proposalIndex",
+				"type": "uint256"
+			}
+		],
+		"name": "Voted",
+		"type": "event"
+	},
+	{
+		"inputs": [
+			{
+				"internalType": "uint256",
+				"name": "_index",
+				"type": "uint256"
+			}
+		],
+		"name": "getProposal",
+		"outputs": [
+			{
+				"internalType": "string",
+				"name": "",
+				"type": "string"
+			},
+			{
+				"internalType": "uint256",
+				"name": "",
+				"type": "uint256"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	},
+	{
+		"inputs": [],
+		"name": "getProposalCount",
+		"outputs": [
+			{
+				"internalType": "uint256",
+				"name": "",
+				"type": "uint256"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	},
+	{
+		"inputs": [
+			{
+				"internalType": "address",
+				"name": "",
+				"type": "address"
+			}
+		],
+		"name": "hasVoted",
+		"outputs": [
+			{
+				"internalType": "bool",
+				"name": "",
+				"type": "bool"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	},
+	{
+		"inputs": [],
+		"name": "owner",
+		"outputs": [
+			{
+				"internalType": "address",
+				"name": "",
+				"type": "address"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	},
+	{
+		"inputs": [
+			{
+				"internalType": "uint256",
+				"name": "",
+				"type": "uint256"
+			}
+		],
+		"name": "proposals",
+		"outputs": [
+			{
+				"internalType": "string",
+				"name": "name",
+				"type": "string"
+			},
+			{
+				"internalType": "uint256",
+				"name": "voteCount",
+				"type": "uint256"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	}
+]; 
+        // --- END CONFIGURATION ---
+        
+        let provider, signer, contract, userAccount, contractOwner;
+        const connectButton = document.getElementById('connectButton');
+        const accountDisplay = document.getElementById('account');
+        const proposalsDiv = document.getElementById('proposals');
+        const statusDisplay = document.getElementById('status');
+        const adminSection = document.getElementById('adminSection');
+        const addProposalButton = document.getElementById('addProposalButton');
+        const proposalNameInput = document.getElementById('proposalName');
+        connectButton.addEventListener('click', connectWallet);
+        addProposalButton.addEventListener('click', addProposal);
+
+        async function connectWallet() {
+            if (typeof window.ethereum !== 'undefined') {
+                try {
+                    await window.ethereum.request({ method: 'eth_requestAccounts' });
+                    provider = new ethers.providers.Web3Provider(window.ethereum);
+                    signer = provider.getSigner();
+                    userAccount = await signer.getAddress();
+                    contract = new ethers.Contract(contractAddress, contractABI, signer);
+                    connectButton.style.display = 'none';
+                    accountDisplay.innerText = `Connected: ${userAccount}`;
+                    accountDisplay.style.display = 'block';
+                    statusDisplay.innerText = "Loading proposals...";
+                    await checkOwner();
+                    await loadProposals();
+                } catch (error) { console.error("User denied account access", error); statusDisplay.innerText = "Connection failed."; }
+            } else { statusDisplay.innerText = "Please open this in the MetaMask app browser."; connectButton.disabled = true; }
+        }
+        
+        async function checkOwner() {
+            try {
+                contractOwner = await contract.owner();
+                if (userAccount.toLowerCase() === contractOwner.toLowerCase()) { adminSection.style.display = 'block'; }
+            } catch (error) { console.error("Could not get owner:", error); }
+        }
+
+        async function loadProposals() {
+            try {
+                const hasVoted = await contract.hasVoted(userAccount);
+                const proposalCount = await contract.getProposalCount();
+                proposalsDiv.innerHTML = ""; statusDisplay.innerText = "";
+                if (proposalCount == 0) { proposalsDiv.innerHTML = "<p>No proposals yet. Ask the admin to add one.</p>"; return; }
+                for (let i = 0; i < proposalCount; i++) {
+                    const proposal = await contract.getProposal(i);
+                    const proposalName = proposal[0];
+                    const voteCount = proposal[1].toString();
+                    const proposalEl = document.createElement('div');
+                    proposalEl.className = 'proposal';
+                    proposalEl.innerHTML = `<div class="proposal-name">${proposalName}</div><div class="vote-count">Votes: ${voteCount}</div>`;
+                    const voteButton = document.createElement('button');
+                    voteButton.innerText = "Vote";
+                    voteButton.dataset.index = i;
+                    if (hasVoted) { voteButton.disabled = true; voteButton.innerText = "Voted"; }
+                    voteButton.addEventListener('click', castVote);
+                    proposalEl.appendChild(voteButton);
+                    proposalsDiv.appendChild(proposalEl);
+                }
+            } catch (error) { console.error("Error loading proposals:", error); statusDisplay.innerText = "Error loading proposals."; }
+        }
+
+        async function castVote(event) {
+            const proposalIndex = event.target.dataset.index;
+            statusDisplay.innerText = "Submitting vote... Please confirm in MetaMask.";
+            try {
+                const tx = await contract.vote(proposalIndex);
+                await tx.wait();
+                statusDisplay.innerText = "Vote cast successfully!";
+                await loadProposals();
+            } catch (error) { console.error("Error casting vote:", error); statusDisplay.innerText = error.message.includes("already cast") ? "Error: You have already voted." : "Error casting vote."; }
+        }
+
+        async function addProposal() {
+            const proposalName = proposalNameInput.value;
+            if (!proposalName) { alert("Please enter a proposal name."); return; }
+            statusDisplay.innerText = "Adding proposal... Please confirm in MetaMask.";
+            try {
+                const tx = await contract.addProposal(proposalName);
+                await tx.wait();
+                statusDisplay.innerText = "Proposal added successfully!";
+                proposalNameInput.value = "";
+                await loadProposals();
+            } catch (error) { console.error("Error adding proposal:", error); statusDisplay.innerText = "Error adding proposal. Are you the owner?"; }
+        }
+    </script>
+</body>
+</html>
